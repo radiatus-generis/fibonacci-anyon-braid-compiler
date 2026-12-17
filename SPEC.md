@@ -42,8 +42,13 @@ All 8 canonical single-qubit $SU(2)$ targets are defined by closed-form algebrai
 | `H_T` | $H \cdot T \in SU(2)$ |
 | `U_euler` | $R_z(\pi/7)\, R_y(\pi/5)\, R_z(\pi/11)$ |
 
-## 5. Single Precisely Posed Unknown & Regime
-For each of the 8 explicit targets $U_i$, determine the minimal reduced braid word length $L^*_i$ over $\{\sigma_1^{\pm 1}, \sigma_2^{\pm 1}\}$ such that some reduced word $w_i$ of length $L^*_i$ satisfies $\epsilon(w_i, U_i) \le 1.0 \times 10^{-8}$ (standard regime, where standard meet-in-the-middle is computationally infeasible on a 2 vCPU / 4 GB RAM machine). An optional harder precision tier is defined at $\epsilon \le 1.0 \times 10^{-10}$.
+## 5. Single Precisely Posed Unknown & Known Bounds
+For each of the 8 explicit targets $U_i$ in order `(H, T, X, Rz_pi_3, R_phi, Ry_pi_4, H_T, U_euler)`, determine the minimal reduced braid word length $L^*_i(\epsilon)$ over $\{\sigma_1^{\pm 1}, \sigma_2^{\pm 1}\}$ such that some reduced word $w_i$ of length $L^*_i(\epsilon)$ satisfies $\epsilon(w_i, U_i) \le \epsilon$ at $\epsilon = 1.0 \times 10^{-8}$ (standard regime) or $\epsilon = 1.0 \times 10^{-10}$ (`L3` regime).
+
+- **Verified KBS upper bounds:**
+  - $\epsilon \le 1.0 \times 10^{-8}$ (`L2`, `submissions/challenger_l2.json`): $L^*_i \le (306, 101, 313, 101, 288, 317, 308, 310)$ (`TOTAL_LEN = 2044`, `MAX_LEN = 317`).
+  - $\epsilon \le 1.0 \times 10^{-10}$ (`L3`, `submissions/challenger_l3.json`): $L^*_i \le (392, 124, 367, 114, 388, 396, 396, 390)$ (`TOTAL_LEN = 2567`, `MAX_LEN = 396`).
+- **Known worst-case lower bound:** The only known worst-case lower bound is the simple counting/volume bound over at most $2 \cdot 3^L - 1$ reduced words of length $\le L$, which yields about $50$ generators at $\epsilon \le 10^{-8}$ and about $63$ generators at $\epsilon \le 10^{-10}$. Standard meet-in-the-middle (MITM) is computationally infeasible at the current upper-bound lengths on a 2 vCPU / 4 GB RAM machine.
 
 ## 6. Feasible Upper-Bound Milestone Tiers (`L0`–`L3`)
 All submissions must use reduced words (no adjacent inverse cancellations) and pass exact $\mathbb{Z}[\zeta_{10}]$ + `mpmath.iv` verification in [check.py](check.py):
@@ -54,3 +59,8 @@ All submissions must use reduced words (no adjacent inverse cancellations) and p
 | `L1` | $\le 340$ | $\le 1.0 \times 10^{-8}$ | KBS + multi-candidate + beam + peephole |
 | `L2` | $\le 320$ | $\le 1.0 \times 10^{-8}$ | Deeper KBS + beam=8 + peephole |
 | `L3` | $\le 410$ | $\le 1.0 \times 10^{-10}$ | Harder precision tier (`1e-10`) + peephole |
+
+## 7. Unambiguous Judging Criteria
+
+- **Construction win:** A reduced-word submission passing [check.py](check.py) at the stated tolerance ($\epsilon \le 1.0 \times 10^{-8}$ or $\epsilon \le 1.0 \times 10^{-10}$) with strictly smaller `TOTAL_LEN` across the 8 targets (`< 2044` at $10^{-8}$, or `< 2567` at $10^{-10}$), with `MAX_LEN` as tie-breaker. Improving any single target's certified length $L_i$ strictly below its current upper bound also qualifies as a per-target upper-bound improvement.
+- **Lower-bound win:** An explicit integer bound $b_i$ with a verifiable proof (e.g., exact/certified exhaustive pruning) that no reduced word of length strictly below $b_i$ achieves projective error $\le \epsilon$ for the named target $i$, strictly exceeding the $2 \cdot 3^L - 1$ counting bound ($\approx 50$ at $\epsilon \le 10^{-8}$ and $\approx 63$ at $\epsilon \le 10^{-10}$).
