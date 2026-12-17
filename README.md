@@ -1,68 +1,52 @@
-# `fibonacci-anyon-braid-compiler-v1`
+# `fibonacci-anyon-braid-compiler-v2`
 
-Single-qubit topological quantum gate compiler for the 3-anyon ($\tau\tau\tau \to \tau$) Fibonacci anyon fusion basis.
+Single-qubit topological quantum gate compiler for the 3-anyon ($\tau\tau\tau \to \tau$) Fibonacci anyon fusion basis in the high-precision ($\epsilon \le 10^{-8}$ and $\epsilon \le 10^{-10}$) number-theoretic regime.
 
-## Problem Statement
+## Overview
 
-For each of the 8 deterministic target $SU(2)$ unitaries $U_i$ (`H`, `T`, `X`, `R_phi`, `U_seed_0`..`U_seed_3`), determine the exact minimal reduced braid word length $L^*_i$ over $\{\sigma_1, \sigma_1^{-1}, \sigma_2, \sigma_2^{-1}\}$ such that some reduced word $w_i$ of length $L^*_i$ satisfies projective trace error $\epsilon(w_i, U_i) \le 5 \times 10^{-5}$.
+In the $\epsilon \le 10^{-8}$ regime, minimal braid lengths exceed $100$ generators for axial rotations and $300+$ generators for general $SU(2)$ gates, placing standard meet-in-the-middle (MITM) completely out of reach on a 2 vCPU / 4 GB RAM machine. This benchmark provides:
 
-- **Definite answer**: the exact 8-tuple $(L^*_1, \dots, L^*_8)$ (with derived $\max_i L^*_i$ and $\sum_i L^*_i$).
-- **Feasible upper-bound milestones vs. full resolution**: `check.py` verifies reduced-word upper bounds $L^*_i \le |w_i|$ satisfying $\epsilon \le 5 \times 10^{-5}$ and ranks valid submissions strictly along 1D `MAX_LEN` $= \max_i |w_i|$ (tie-breaker: `TOTAL_LEN` $= \sum_i |w_i|$) across tiers `L0`–`L3`. Full exact resolution additionally requires a checkable lower-bound certificate (e.g., exhaustive reduced-word MITM enumeration with rigorous floating-point margin and high-precision checks of borderline hits) proving no shorter word exists.
+- **Explicit, self-contained targets** in [targets.json](targets.json) (50-digit pinned values) and [src/gates.py](src/gates.py) (closed-form `mpmath` definitions): `H`, `T`, `X`, `Rz_pi_3`, `R_phi`, `Ry_pi_4`, `H_T`, `U_euler`.
+- **Exact algebraic + interval verifier** in [check.py](check.py) using [src/zomega.py](src/zomega.py) ($\mathbb{Z}[\zeta_{10}]$ exact integer ring arithmetic + `mpmath.iv` 80-digit certified error upper bounds).
+- **Number-theoretic KBS compilation pipeline** in [src/kbs.py](src/kbs.py) and [src/solve_kbs.py](src/solve_kbs.py) following Kliuchnikov–Bocharov–Svore (*PRL* **112**, 140504, `arXiv:1310.4150`), using 4D `mpmath`-LLL candidate search, prime-norm solving in $\mathbb{Z}[\phi] \subset \mathbb{Z}[\zeta_{10}]$, exact KBS reduction (greedy or beam search), and exact $PSU(2)$ peephole optimization.
 
-See [SPEC.md](SPEC.md) for the formal mathematical specification and [problem.yaml](problem.yaml) for OpenRSI metadata and tier thresholds.
+See [SPEC.md](SPEC.md) for the formal specification and [problem.yaml](problem.yaml) for metadata and tier thresholds.
 
 ## Quickstart
 
-Build the C meet-in-the-middle (MITM) table generator:
+Verify all 4 submissions with the exact algebraic + interval verifier:
 ```bash
-gcc -O3 -shared -fPIC src/mitm.c -o src/libmitm.so -lm
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python3 check.py submissions/baseline.json
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python3 check.py submissions/challenger_l1.json
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python3 check.py submissions/challenger_l2.json
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python3 check.py submissions/challenger_l3.json
 ```
 
-Verify any submission JSON with the deterministic verifier:
+Reproduce any tier with the single-threaded KBS solver:
 ```bash
-python3 check.py submissions/baseline.json
-python3 check.py submissions/challenger_l1.json
-python3 check.py submissions/challenger_l2.json
-python3 check.py submissions/challenger_l3.json
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python3 -m src.solve_kbs --eps 1e-8 --cands 1 --beam 1 --box 3 -o submissions/baseline.json
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python3 -m src.solve_kbs --eps 1e-8 --cands 4 --beam 3 --box 3 --peephole -o submissions/challenger_l1.json
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python3 -m src.solve_kbs --eps 1e-8 --cands 25 --beam 8 --box 4 --peephole -o submissions/challenger_l2.json
+OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python3 -m src.solve_kbs --eps 1e-10 --cands 10 --beam 4 --box 4 --peephole -o submissions/challenger_l3.json
 ```
 
-Run the residual MITM + deduplicated BFS solver (`workers=1`, `chunk=250_000`):
-```bash
-python3 -m src.solve_residual 9 9 92 submissions/baseline.json
-python3 -m src.solve_residual 10 10 76 submissions/challenger_l1.json
-python3 -m src.solve_residual 11 11 64 submissions/challenger_l2.json
-python3 -m src.solve_residual 12 12 56 submissions/challenger_l3.json
-```
+## Verified Results Summary
 
-## Verified Upper-Bound Results
-
-All results below satisfy $\epsilon \le 5 \times 10^{-5}$ with reduced words on all 8 targets and were verified directly with `python3 check.py`:
-
-| Submission | `MAX_LEN` | `TOTAL_LEN` | `MAX_EPS` | Verified Tier | Notes |
+| Submission | `MAX_LEN` | `TOTAL_LEN` | `MAX_EPS_UPPER` | Verified Tier | Notes |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| [baseline.json](submissions/baseline.json) | 92 | 723 | `4.806348e-05` | `L0` | Residual MITM + BFS (`d=9, 9`, `max_len=92`) |
-| [challenger_l1.json](submissions/challenger_l1.json) | 76 | 592 | `4.598371e-05` | `L1` | Residual MITM + BFS (`d=10, 10`, `max_len=76`) |
-| [challenger_l2.json](submissions/challenger_l2.json) | 64 | 509 | `4.872222e-05` | `L2` | Residual MITM + BFS (`d=11, 11`, `max_len=64`) |
-| [challenger_l3.json](submissions/challenger_l3.json) | 54 | 422 | `4.821090e-05` | `L3` | Residual MITM + BFS (`d=12, 12`, `max_len=56`) |
-
-### Per-Target Certified Upper Bounds for `challenger_l3.json` (`TIER=L3`)
-
-| Target | Length ($\|w_i\|$) | Certified Bound | Projective Error $\epsilon$ |
-| :--- | :---: | :---: | :---: |
-| `H` | 52 | $L^*_{\text{H}} \le 52$ | `2.606850e-05` |
-| `T` | 52 | $L^*_{\text{T}} \le 52$ | `4.484711e-05` |
-| `X` | 52 | $L^*_{\text{X}} \le 52$ | `5.906257e-06` |
-| `R_phi` | 54 | $L^*_{R_\phi} \le 54$ | `4.292681e-05` |
-| `U_seed_0` | 54 | $L^*_{0} \le 54$ | `4.772374e-05` |
-| `U_seed_1` | 50 | $L^*_{1} \le 50$ | `4.806119e-05` |
-| `U_seed_2` | 54 | $L^*_{2} \le 54$ | `2.025892e-05` |
-| `U_seed_3` | 54 | $L^*_{3} \le 54$ | `4.821090e-05` |
+| [baseline.json](submissions/baseline.json) | 436 | 2785 | `9.416988e-09` | `L0` | Standard greedy KBS (`cands=1, beam=1`) |
+| [challenger_l1.json](submissions/challenger_l1.json) | 324 | 2079 | `9.416988e-09` | `L1` | KBS + `cands=4, beam=3` + peephole |
+| [challenger_l2.json](submissions/challenger_l2.json) | 317 | 2044 | `8.372794e-09` | `L2` | KBS + `cands=25, beam=8` + peephole |
+| [challenger_l3.json](submissions/challenger_l3.json) | 396 | 2567 | `9.318513e-11` | `L3` | Harder `1e-10` tier (`cands=10, beam=4` + peephole) |
 
 ## References
 
-- A. Yu. Kitaev, *Ann. Phys.* **303**, 2–30 (2003), `arXiv:quant-ph/9707021`, `doi:10.1016/S0003-4916(02)00018-0`
-- N. E. Bonesteel, L. Hormozi, G. Zikos, and S. H. Simon, *Phys. Rev. Lett.* **95**, 140503 (2005), `arXiv:quant-ph/0505065`, `doi:10.1103/PhysRevLett.95.140503`
-- L. Hormozi, G. Zikos, N. E. Bonesteel, and S. H. Simon, *Phys. Rev. B* **75**, 165310 (2007), `arXiv:quant-ph/0610111`, `doi:10.1103/PhysRevB.75.165310`
+- V. Kliuchnikov, A. Bocharov, and K. M. Svore, *Phys. Rev. Lett.* **112**, 140504 (2014), `arXiv:1310.4150`
+- A. Yu. Kitaev, *Ann. Phys.* **303**, 2–30 (2003), `arXiv:quant-ph/9707021`
+- N. E. Bonesteel, L. Hormozi, G. Zikos, and S. H. Simon, *Phys. Rev. Lett.* **95**, 140503 (2005), `arXiv:quant-ph/0505065`
+- L. Hormozi, G. Zikos, N. E. Bonesteel, and S. H. Simon, *Phys. Rev. B* **75**, 165310 (2007), `arXiv:quant-ph/0610111`
 
 ---
+Tools used: Python, NumPy, SciPy, mpmath, Gemini 4 (via Antigravity CLI).
+
 Contributor: Demetrio Belenky | Independent researcher | radiatus-generis | solver

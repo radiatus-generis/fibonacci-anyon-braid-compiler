@@ -1,32 +1,37 @@
-id: fibonacci-anyon-braid-compiler-v1
-title: Fibonacci Anyon Single-Qubit Braid Compiler
+id: fibonacci-anyon-braid-compiler-v2
+title: Fibonacci Anyon Single-Qubit Braid Compiler (High-Precision KBS Regime)
 domain: quantum-computing / topological-quantum-computation
 license: Apache-2.0
 contributor: Demetrio Belenky (radiatus-generis)
+tools_used: "Python, NumPy, SciPy, mpmath, Gemini 4 (via Antigravity CLI)."
 verifier:
   command: python3 check.py submissions/challenger_l3.json
   deterministic: true
-  eps_limit: 5.0e-5
-  objective: minimize max_i |w_i| (tie-breaker sum_i |w_i|) subject to eps(w_i, U_i) <= 5.0e-5 and reduced words
+  exact_algebra: Z[zeta_10]
+  interval_arithmetic: mpmath.iv (80 digits)
+  eps_limit: 1.0e-8
+  hard_tier_eps_limit: 1.0e-10
+  objective: minimize max_i |w_i| (tie-breaker sum_i |w_i|) subject to certified eps_upper(w_i, U_i) <= 1.0e-8 and reduced words
+  targets_file: targets.json
   targets:
     - H
     - T
     - X
+    - Rz_pi_3
     - R_phi
-    - U_seed_0
-    - U_seed_1
-    - U_seed_2
-    - U_seed_3
+    - Ry_pi_4
+    - H_T
+    - U_euler
 tiers:
   L0:
-    max_len: 96
-    max_eps: 5.0e-5
+    max_len: 460
+    max_eps: 1.0e-8
   L1:
-    max_len: 80
-    max_eps: 5.0e-5
+    max_len: 340
+    max_eps: 1.0e-8
   L2:
-    max_len: 64
-    max_eps: 5.0e-5
+    max_len: 320
+    max_eps: 1.0e-8
   L3:
-    max_len: 56
-    max_eps: 5.0e-5
+    max_len: 410
+    max_eps: 1.0e-10
