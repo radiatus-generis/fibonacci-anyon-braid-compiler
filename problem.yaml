@@ -6,6 +6,8 @@ contributor: Demetrio Belenky (radiatus-generis)
 verifier:
   command: python3 check.py submissions/challenger_l3.json
   deterministic: true
+  eps_limit: 5.0e-5
+  objective: minimize max_i |w_i| (tie-breaker sum_i |w_i|) subject to eps(w_i, U_i) <= 5.0e-5 and reduced words
   targets:
     - H
     - T
@@ -17,14 +19,14 @@ verifier:
     - U_seed_3
 tiers:
   L0:
-    max_len: 18
-    max_eps: 5.0e-2
+    max_len: 96
+    max_eps: 5.0e-5
   L1:
-    max_len: 28
-    max_eps: 5.0e-3
+    max_len: 80
+    max_eps: 5.0e-5
   L2:
-    max_len: 40
-    max_eps: 6.5e-4
+    max_len: 64
+    max_eps: 5.0e-5
   L3:
     max_len: 56
     max_eps: 5.0e-5

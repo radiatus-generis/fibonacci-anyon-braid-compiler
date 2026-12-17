@@ -33,12 +33,20 @@ All targets are normalized to $SU(2)$ via `to_su2` in [src/gates.py](src/gates.p
 - `R_phi`: $X$-rotation $\cos(\pi/5) I - i\sin(\pi/5) X$
 - `U_seed_0` .. `U_seed_3`: Four deterministic Haar-random $SU(2)$ unitaries generated via QR decomposition of complex Ginibre matrices seeded with `np.random.PCG64(20261216 + k)` for $k \in \{0, 1, 2, 3\}$.
 
-## 5. Milestone Tiers
-A submission passes tier $T$ if $\max_i |w_i| \le L_{\max}$ and $\max_i \epsilon_i \le \epsilon_{\max}$ across all 8 targets:
+## 5. Single Precisely Posed Unknown
+For each of the 8 deterministic targets $U_i$ (`H`, `T`, `X`, `R_phi`, `U_seed_0`..`U_seed_3`), determine the exact minimal braid word length $L^*_i$ over $\{\sigma_1^{\pm 1}, \sigma_2^{\pm 1}\}$ such that some reduced word $w_i$ of length $L^*_i$ (containing no adjacent inverse cancellations) satisfies $\epsilon(w_i, U_i) \le 5 \times 10^{-5}$.
 
-| Tier | `MAX_LEN` Limit | `MAX_EPS` Limit |
+- **Definite answer**: the exact 8-tuple $(L^*_1, \dots, L^*_8)$ (with derived $\max_i L^*_i$ and $\sum_i L^*_i$).
+- **Full resolution** requires both:
+  1. Attaining reduced words $(w_1, \dots, w_8)$ verified by [check.py](check.py) with $\epsilon(w_i, U_i) \le 5 \times 10^{-5}$ (certifying upper bounds $L^*_i \le |w_i|$).
+  2. A checkable lower-bound certificate (e.g., exhaustive reduced-word MITM enumeration with a rigorous floating-point margin and high-precision verification of borderline hits) proving no shorter reduced word satisfies $\epsilon \le 5 \times 10^{-5}$.
+
+## 6. Feasible Upper-Bound Milestone Tiers
+All submissions must satisfy the hard validity constraint $\epsilon(w_i, U_i) \le 5.0 \times 10^{-5}$ with reduced words on all 8 targets. Valid submissions are ranked strictly along the 1D metric `MAX_LEN` $= \max_i |w_i|$ (tie-breaker: `TOTAL_LEN` $= \sum_i |w_i|$). These tiers represent feasible upper-bound milestones checked by [check.py](check.py), distinct from full exact optimality certificates:
+
+| Tier | `MAX_LEN` Limit | Hard Validity Constraint |
 | :--- | :---: | :---: |
-| `L0` | $\le 18$ | $\le 5.0 \times 10^{-2}$ |
-| `L1` | $\le 28$ | $\le 5.0 \times 10^{-3}$ |
-| `L2` | $\le 40$ | $\le 5.0 \times 10^{-4}$ |
-| `L3` | $\le 56$ | $\le 5.0 \times 10^{-5}$ |
+| `L0` | $\le 96$ | $\epsilon_i \le 5.0 \times 10^{-5}$ (reduced) |
+| `L1` | $\le 80$ | $\epsilon_i \le 5.0 \times 10^{-5}$ (reduced) |
+| `L2` | $\le 64$ | $\epsilon_i \le 5.0 \times 10^{-5}$ (reduced) |
+| `L3` | $\le 56$ | $\epsilon_i \le 5.0 \times 10^{-5}$ (reduced) |

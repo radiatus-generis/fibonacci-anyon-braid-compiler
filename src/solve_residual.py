@@ -8,7 +8,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 from src.gates import GENERATORS, to_su2, get_targets
 
-WORKERS = 2
+WORKERS = 1
 CHUNK = 250_000
 MAX_DEPTH = 12
 
@@ -114,7 +114,7 @@ def deduplicate_table(arr: np.ndarray):
     )
 
 
-def expand_bfs(q_all, w_all, l_all, base_d: int, target_d: int, max_entries: int = 800_000):
+def expand_bfs(q_all, w_all, l_all, base_d: int, target_d: int, max_entries: int = 1_000_000):
     """Expand deduplicated table from base_d to target_d via BFS."""
     seen_keys = set(map(bytes, np.round(q_all + 0.0, 8)))
     fmask = l_all == base_d
@@ -287,7 +287,7 @@ def solve_residual(d_left: int, d_right: int, max_len: int, out_path: str) -> No
     t0 = time.time()
     # Base C table (d<=12) for fast prefix generation, plus BFS-expanded deduplicated table
     base_state = build_mitm_state(d_left, d_right, expand_to=None)
-    exp_d = 18
+    exp_d = 19 if max_len >= 60 else 18
     exp_state = build_mitm_state(d_left, d_right, expand_to=exp_d)
     print(
         f"Built MITM tables: base={base_state['got_l']} (d={d_left}), "
@@ -295,7 +295,7 @@ def solve_residual(d_left: int, d_right: int, max_len: int, out_path: str) -> No
         flush=True,
     )
 
-    eps_goal = 4.95e-5 if max_len >= 48 else 4.95e-4
+    eps_goal = 4.95e-5
     dist_bound = eps_goal * np.sqrt(2.0) * 1.05
     prefix_budget = max(6, max_len - 2 * exp_d)
 
@@ -321,7 +321,20 @@ def solve_residual(d_left: int, d_right: int, max_len: int, out_path: str) -> No
 
         # Stage 2: residual refinement
         if best_eps > eps_goal and prefix_budget > 0:
-            if prefix_budget >= 18:
+            if prefix_budget > exp_d:
+                # Looser-depth budget: sample reduced prefixes of length prefix_budget
+                idx_exp = np.flatnonzero(exp_state["len_left"] == exp_d)
+                n_pre = 1000
+                chosen = rng.choice(idx_exp, size=n_pre, replace=True)
+                prefix_words = []
+                extra = prefix_budget - exp_d
+                for i in chosen:
+                    w = unpack_word(int(exp_state["w_left"][i]), int(exp_state["len_left"][i]))
+                    for _ in range(extra):
+                        avail = [g for g in range(4) if (w[-1] ^ 1) != g]
+                        w.append(int(rng.choice(avail)))
+                    prefix_words.append(w)
+            elif prefix_budget == exp_d:
                 # L3: sample independent len=18 prefixes directly from exp_state
                 idx18 = np.flatnonzero(exp_state["len_left"] == 18)
                 chosen = rng.choice(idx18, size=min(400, len(idx18)), replace=False)
@@ -346,7 +359,7 @@ def solve_residual(d_left: int, d_right: int, max_len: int, out_path: str) -> No
                         if len(prefix_words) >= 180:
                             break
                 prefix_words.sort(key=len)
-            for w_pre in prefix_words:
+            for p_i, w_pre in enumerate(prefix_words):
                 R1 = to_su2(eval_word(w_pre).conj().T @ U_t)
                 rem = max_len - len(w_pre)
                 res_cands = mitm_query_one(
@@ -360,6 +373,8 @@ def solve_residual(d_left: int, d_right: int, max_len: int, out_path: str) -> No
                             best_eps, best_w = eps, w_comb
                 if best_eps <= eps_goal:
                     break
+                if (p_i + 1) % 50 == 0:
+                    print(f"    [{name}] {p_i + 1}/{len(prefix_words)} best_eps={best_eps:.6e}", flush=True)
 
         braids_out[name] = best_w
         print(f"  {name:10s} -> len={len(best_w):2d}, eps={best_eps:.6e}", flush=True)
