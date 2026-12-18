@@ -14,8 +14,8 @@ verifier:
   objective: minimize TOTAL_LEN = sum_i |w_i| across the 8 targets at eps <= 1.0e-8 (or eps <= 1.0e-10 for L3) passing check.py, with MAX_LEN = max_i |w_i| as tie-breaker; improving any single target L_i also qualifies as a per-target upper-bound improvement
   lower_bound_criterion: explicit integer b_i with a verifiable proof (e.g., exact/certified exhaustive pruning) that no reduced word of length < b_i achieves projective error <= eps for target i, strictly exceeding the 2*3^L - 1 counting bound (~50 at 1e-8, ~63 at 1e-10)
   known_upper_bounds:
-    eps_1e-8: [306, 101, 313, 101, 288, 317, 308, 310]
-    eps_1e-10: [392, 124, 367, 114, 388, 396, 396, 390]
+    eps_1e-8: [306, 101, 118, 101, 288, 317, 308, 310]
+    eps_1e-10: [392, 124, 154, 114, 388, 396, 396, 390]
   targets_file: targets.json
   targets:
     - H

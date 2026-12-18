@@ -297,6 +297,98 @@ def reduce_word(word: list[int]) -> list[int]:
     return w
 
 
+def _synthesize_single_norm_step(
+    rot_fn,
+    norm_rhs_fn,
+    uv_order_fn,
+    eps_target: mp.mpf,
+    max_candidates: int = 1,
+    beam_width: int = 1,
+    box_radius: int = 3,
+    label: str = "single-step",
+) -> tuple[list[int], mp.mpf]:
+    """Shared KBS LLL + prime-norm + exact synthesis driver for R_z(theta) and R_z(theta)X."""
+    old_dps = mp.mp.dps
+    mp.mp.dps = 60
+    try:
+        candidates: list[tuple[int, list[int], mp.mpf]] = []
+
+        for r_mult in (2.5, 5.0, 8.0, 16.0, 32.0, 64.0, 128.0, 256.0, 512.0, 1024.0):
+            R = mp.mpf(str(r_mult)) * (eps_target ** mp.mpf("-1.5"))
+            w_re = mp.mpf(1) / (mp.mpf("0.5") * eps_target ** 2)
+            w_im = mp.mpf(1) / eps_target
+            w_g = mp.mpf(1) / R
+
+            for k_parity in (0, 1):
+                rot = rot_fn(k_parity)
+                basis = []
+                for j in range(4):
+                    z1 = mp.exp(1j * j * mp.pi / 5) * rot
+                    z3 = mp.exp(3j * j * mp.pi / 5)
+                    basis.append([z1.real * w_re, z1.imag * w_im, z3.real * w_g, z3.imag * w_g])
+                _, U = _lll_reduce_mp(basis)
+                # Recompute reduced basis with exact integer U for lu_solve stability
+                B_red = []
+                for i in range(4):
+                    row_z = [sum(U[i][k] * basis[k][col] for k in range(4)) for col in range(4)]
+                    B_red.append(row_z)
+                A_mp = mp.matrix([[B_red[i][j] for i in range(4)] for j in range(4)])
+                b_mp = mp.matrix([(1 - mp.mpf("0.5") * eps_target ** 2) * w_re, 0, 0, 0])
+                c_mp = mp.lu_solve(A_mp, b_mp)
+                c0 = [int(mp.nint(c_mp[i])) for i in range(4)]
+
+                # Enumerate box around c0, sorted by distance to c_mp
+                offsets = []
+                rng = range(-box_radius, box_radius + 1)
+                for d0 in rng:
+                    for d1 in rng:
+                        for d2 in rng:
+                            for d3 in rng:
+                                dist = (
+                                    (c0[0] + d0 - float(c_mp[0])) ** 2
+                                    + (c0[1] + d1 - float(c_mp[1])) ** 2
+                                    + (c0[2] + d2 - float(c_mp[2])) ** 2
+                                    + (c0[3] + d3 - float(c_mp[3])) ** 2
+                                )
+                                offsets.append((dist, d0, d1, d2, d3))
+                offsets.sort(key=lambda t: t[0])
+
+                for _, d0, d1, d2, d3 in offsets:
+                    c = [c0[0] + d0, c0[1] + d1, c0[2] + d2, c0[3] + d3]
+                    cand: ZOmega = tuple(sum(c[i] * U[i][j] for i in range(4)) for j in range(4))  # type: ignore[assignment]
+                    x = norm_rhs_fn(cand)
+                    a, b = z_to_zphi(x)
+                    if a + b * mp.phi <= 0 or a + b * (1 - mp.phi) <= 0:
+                        continue
+                    cand_mp = sum(cand[j] * mp.exp(1j * j * mp.pi / 5) for j in range(4))
+                    re_rot = abs((cand_mp * rot).real)
+                    err = mp.mpf(0) if re_rot >= 1 else mp.sqrt(1 - re_rot)
+                    if err > eps_target:
+                        continue
+                    N = a * a + a * b - b * b
+                    if N > 1 and N % 10 == 1 and _is_prime(N):
+                        partner = _solve_norm_prime(a, b, N)
+                        if partner is not None:
+                            u, v = uv_order_fn(cand, partner)
+                            word = _exact_synthesize_matrix(u, v, k_parity, beam_width=beam_width)
+                            candidates.append((len(word), word, err))
+                            if len(candidates) >= max_candidates:
+                                break
+                if len(candidates) >= max_candidates:
+                    break
+            if candidates:
+                break
+
+        if not candidates:
+            raise RuntimeError(f"No prime-norm candidate found for {label}, eps={float(eps_target):.2e}")
+
+        candidates.sort(key=lambda t: (t[0], t[2]))
+        _, best_w, best_err = candidates[0]
+        return best_w, best_err
+    finally:
+        mp.mp.dps = old_dps
+
+
 def synthesize_rz(
     theta: mp.mpf,
     eps_target: mp.mpf,
@@ -312,73 +404,46 @@ def synthesize_rz(
         theta_mod = mp.fmod(theta, 4 * mp.pi)
         if abs(theta_mod) < eps_target or abs(abs(theta_mod) - 4 * mp.pi) < eps_target:
             return [], mp.mpf(0)
+        return _synthesize_single_norm_step(
+            rot_fn=lambda k: mp.exp(1j * (theta / 2 + k * mp.pi / 10)),
+            norm_rhs_fn=lambda u: z_mul(PHI_Z, z_sub(ONE_Z, z_mul(u, z_conj(u)))),
+            uv_order_fn=lambda u, v: (u, v),
+            eps_target=eps_target,
+            max_candidates=max_candidates,
+            beam_width=beam_width,
+            box_radius=box_radius,
+            label=f"R_z({float(theta):.6f})",
+        )
+    finally:
+        mp.mp.dps = old_dps
 
-        R = mp.mpf("2.5") * (eps_target ** mp.mpf("-1.5"))
-        w_re = mp.mpf(1) / (mp.mpf("0.5") * eps_target ** 2)
-        w_im = mp.mpf(1) / eps_target
-        w_g = mp.mpf(1) / R
 
-        candidates: list[tuple[float, list[int], mp.mpf]] = []
+def synthesize_rz_x(
+    theta: mp.mpf,
+    eps_target: mp.mpf,
+    max_candidates: int = 1,
+    beam_width: int = 1,
+    box_radius: int = 3,
+) -> tuple[list[int], mp.mpf]:
+    """Synthesize R_z(theta)*X = [[0, i*exp(-i*theta/2)], [i*exp(i*theta/2), 0]] in one KBS step.
 
-        for k_parity in (0, 1):
-            # We want zeta_20^k_parity * u * exp(i*theta/2) ~ 1
-            rot = mp.exp(1j * (theta / 2 + k_parity * mp.pi / 10))
-            basis = []
-            for j in range(4):
-                z1 = mp.exp(1j * j * mp.pi / 5) * rot
-                z3 = mp.exp(3j * j * mp.pi / 5)
-                basis.append([z1.real * w_re, z1.imag * w_im, z3.real * w_g, z3.imag * w_g])
-            B_red, U = _lll_reduce_mp(basis)
-            A_mp = mp.matrix([[B_red[i][j] for i in range(4)] for j in range(4)])
-            b_mp = mp.matrix([(1 - mp.mpf("0.5") * eps_target ** 2) * w_re, 0, 0, 0])
-            c_mp = mp.lu_solve(A_mp, b_mp)
-            c0 = [int(mp.nint(c_mp[i])) for i in range(4)]
-
-            # Enumerate box around c0, sorted by distance to c_mp
-            offsets = []
-            rng = range(-box_radius, box_radius + 1)
-            for d0 in rng:
-                for d1 in rng:
-                    for d2 in rng:
-                        for d3 in rng:
-                            dist = (c0[0] + d0 - float(c_mp[0])) ** 2 + (c0[1] + d1 - float(c_mp[1])) ** 2 + (c0[2] + d2 - float(c_mp[2])) ** 2 + (c0[3] + d3 - float(c_mp[3])) ** 2
-                            offsets.append((dist, d0, d1, d2, d3))
-            offsets.sort(key=lambda t: t[0])
-
-            for _, d0, d1, d2, d3 in offsets:
-                c = [c0[0] + d0, c0[1] + d1, c0[2] + d2, c0[3] + d3]
-                u: ZOmega = tuple(sum(c[i] * U[i][j] for i in range(4)) for j in range(4))  # type: ignore[assignment]
-                x = z_mul(PHI_Z, z_sub(ONE_Z, z_mul(u, z_conj(u))))
-                a, b = z_to_zphi(x)
-                if a + b * mp.phi <= 0 or a + b * (1 - mp.phi) <= 0:
-                    continue
-                # Check actual projective error of u
-                u_mp = sum(u[j] * mp.exp(1j * j * mp.pi / 5) for j in range(4))
-                re_rot = abs((u_mp * rot).real)
-                if re_rot >= 1:
-                    err = mp.mpf(0)
-                else:
-                    err = mp.sqrt(1 - re_rot)
-                if err > eps_target:
-                    continue
-                N = a * a + a * b - b * b
-                if N > 1 and N % 10 == 1 and _is_prime(N):
-                    v = _solve_norm_prime(a, b, N)
-                    if v is not None:
-                        word = _exact_synthesize_matrix(u, v, k_parity, beam_width=beam_width)
-                        candidates.append((len(word), word, err))
-                        if len(candidates) >= max_candidates:
-                            break
-            if len(candidates) >= max_candidates:
-                break
-
-        if not candidates:
-            # Retry with slightly larger R (2x) if box didn't hit a prime norm
-            raise RuntimeError(f"No prime-norm candidate found for theta={float(theta):.6f}, eps={float(eps_target):.2e}")
-
-        candidates.sort(key=lambda t: (t[0], t[2]))
-        _, best_w, best_err = candidates[0]
-        return best_w, best_err
+    Implements Kliuchnikov-Bocharov-Svore (arXiv:1310.4150, Lemma 2 and Sec. V) directly
+    via the norm equation |u|^2 = 1 - phi^{-1}|v|^2 with v*phi^{-1/2} approximating (-i)*zeta_20^{-k}*exp(i*theta/2).
+    """
+    old_dps = mp.mp.dps
+    mp.mp.dps = 60
+    try:
+        inv_s_phi = 1 / mp.sqrt(mp.phi)
+        return _synthesize_single_norm_step(
+            rot_fn=lambda k: -1j * mp.exp(1j * (-theta / 2 + k * mp.pi / 10)) * inv_s_phi,
+            norm_rhs_fn=lambda v: z_sub(ONE_Z, z_mul(PHI_INV_Z, z_mul(v, z_conj(v)))),
+            uv_order_fn=lambda v, u: (u, v),
+            eps_target=eps_target,
+            max_candidates=max_candidates,
+            beam_width=beam_width,
+            box_radius=box_radius,
+            label=f"R_z({float(theta):.6f})*X",
+        )
     finally:
         mp.mp.dps = old_dps
 
@@ -553,6 +618,12 @@ def compile_target_kbs(
         # U = diag(e^{-i*theta/2}, e^{i*theta/2})
         theta = -2 * mp.arg(u00)
         w, _ = synthesize_rz(
+            theta, eps_target, max_candidates=max_candidates, beam_width=beam_width, box_radius=box_radius
+        )
+    elif abs(u00) < mp.mpf("1e-30") and abs(u11) < mp.mpf("1e-30"):
+        # U = R_z(theta)*X = [[0, i*exp(-i*theta/2)], [i*exp(i*theta/2), 0]]
+        theta = 2 * mp.arg(-1j * u10)
+        w, _ = synthesize_rz_x(
             theta, eps_target, max_candidates=max_candidates, beam_width=beam_width, box_radius=box_radius
         )
     else:

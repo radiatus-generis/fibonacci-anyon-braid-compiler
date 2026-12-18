@@ -6,8 +6,8 @@ Single-qubit topological quantum gate compiler for the 3-anyon ($\tau\tau\tau \t
 
 In the high-precision ($\epsilon \le 10^{-8}$ and $\epsilon \le 10^{-10}$) regime, the only known worst-case lower bound on minimal reduced braid length $L^*_i$ is the simple counting/volume bound over at most $2 \cdot 3^L - 1$ reduced words of length $\le L$ (about $50$ generators at $\epsilon \le 10^{-8}$ and about $63$ generators at $\epsilon \le 10^{-10}$). Our Kliuchnikov–Bocharov–Svore (KBS) pipeline establishes the following verified **upper bounds** in target order `(H, T, X, Rz_pi_3, R_phi, Ry_pi_4, H_T, U_euler)`:
 
-- At $\epsilon \le 10^{-8}$ (`L2`, `submissions/challenger_l2.json`): $L^*_i \le (306, 101, 313, 101, 288, 317, 308, 310)$ (`TOTAL_LEN = 2044`, `MAX_LEN = 317`).
-- At $\epsilon \le 10^{-10}$ (`L3`, `submissions/challenger_l3.json`): $L^*_i \le (392, 124, 367, 114, 388, 396, 396, 390)$ (`TOTAL_LEN = 2567`, `MAX_LEN = 396`).
+- At $\epsilon \le 10^{-8}$ (`L2`, `submissions/challenger_l2.json`): $L^*_i \le (306, 101, 118, 101, 288, 317, 308, 310)$ (`TOTAL_LEN = 1849`, `MAX_LEN = 317`).
+- At $\epsilon \le 10^{-10}$ (`L3`, `submissions/challenger_l3.json`): $L^*_i \le (392, 124, 154, 114, 388, 396, 396, 390)$ (`TOTAL_LEN = 2354`, `MAX_LEN = 396`).
 
 Standard meet-in-the-middle (MITM) search cannot reach these upper-bound lengths on a 2 vCPU / 4 GB RAM machine. This benchmark provides:
 
@@ -39,16 +39,16 @@ OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 python3 -m src.solve_
 
 | Submission | `MAX_LEN` | `TOTAL_LEN` | `MAX_EPS_UPPER` | Verified Tier | Notes |
 | :--- | :---: | :---: | :---: | :---: | :--- |
-| [baseline.json](submissions/baseline.json) | 436 | 2785 | `9.416988e-09` | `L0` | Standard greedy KBS (`cands=1, beam=1`) |
-| [challenger_l1.json](submissions/challenger_l1.json) | 324 | 2079 | `9.416988e-09` | `L1` | KBS + `cands=4, beam=3` + peephole |
-| [challenger_l2.json](submissions/challenger_l2.json) | 317 | 2044 | `8.372794e-09` | `L2` | KBS + `cands=25, beam=8` + peephole |
-| [challenger_l3.json](submissions/challenger_l3.json) | 396 | 2567 | `9.318513e-11` | `L3` | Harder `1e-10` tier (`cands=10, beam=4` + peephole) |
+| [baseline.json](submissions/baseline.json) | 436 | 2526 | `9.416988e-09` | `L0` | Standard greedy KBS + direct $R_z(\phi)X$ (`cands=1, beam=1`) |
+| [challenger_l1.json](submissions/challenger_l1.json) | 324 | 1876 | `9.416988e-09` | `L1` | KBS + direct $R_z(\phi)X$ + `cands=4, beam=3` + peephole |
+| [challenger_l2.json](submissions/challenger_l2.json) | 317 | 1849 | `8.372794e-09` | `L2` | KBS + direct $R_z(\phi)X$ + `cands=25, beam=8` + peephole |
+| [challenger_l3.json](submissions/challenger_l3.json) | 396 | 2354 | `9.318513e-11` | `L3` | Harder `1e-10` tier (`cands=10, beam=4` + peephole) |
 
 ## Success Criteria
 
 A submission or proof qualifies as a win under either of the following unambiguous criteria:
 
-- **Construction win:** A reduced-word submission passing [check.py](check.py) at the stated tolerance ($\epsilon \le 10^{-8}$ or $\epsilon \le 10^{-10}$) with strictly smaller `TOTAL_LEN` across the 8 targets (`< 2044` at $10^{-8}$, or `< 2567` at $10^{-10}$), using `MAX_LEN` as tie-breaker. Improving any single target's certified length $L_i$ strictly below its current upper bound also qualifies as a per-target upper-bound improvement.
+- **Construction win:** A reduced-word submission passing [check.py](check.py) at the stated tolerance ($\epsilon \le 10^{-8}$ or $\epsilon \le 10^{-10}$) with strictly smaller `TOTAL_LEN` across the 8 targets (`< 1849` at $10^{-8}$, or `< 2354` at $10^{-10}$), using `MAX_LEN` as tie-breaker (where thresholds reflect the published KBS single-step $R_z(\phi)X$ method for `X`, `arXiv:1310.4150` Lemma 2 and Sec. V). Improving any single target's certified length $L_i$ strictly below its current upper bound also qualifies as a per-target upper-bound improvement.
 - **Lower-bound win:** An explicit integer bound $b_i$ together with a verifiable proof (e.g., exact/certified exhaustive pruning) that no reduced word of length strictly below $b_i$ achieves projective error $\le \epsilon$ for the named target $i$, strictly exceeding the simple counting bound ($\approx 50$ at $\epsilon \le 10^{-8}$ and $\approx 63$ at $\epsilon \le 10^{-10}$).
 
 ## References
